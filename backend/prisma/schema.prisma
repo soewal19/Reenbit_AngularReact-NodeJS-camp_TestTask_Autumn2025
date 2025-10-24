@@ -1,0 +1,88 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id              String       @id @default(auto()) @map("_id") @db.ObjectId
+  email           String?      @unique
+  password        String?
+  name            String
+  googleId        String?      @unique
+  facebookId      String?      @unique
+  profileImage    String?      // URL to profile image
+  bio             String?      // User bio
+  status          String?      // Online/Offline status
+  lastSeen        DateTime?    // Last seen timestamp
+  friends         String[]     @db.ObjectId // Array of user IDs
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  
+  // Relationships
+  ownedChats      Chat[]       @relation("ChatOwner")
+  messages        Message[]
+  sentRequests    FriendRequest[] @relation("Sender")
+  receivedRequests FriendRequest[] @relation("Receiver")
+}
+
+model FriendRequest {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  senderId    String   @db.ObjectId
+  sender      User     @relation("Sender", fields: [senderId], references: [id], onDelete: Cascade)
+  receiverId  String   @db.ObjectId
+  receiver    User     @relation("Receiver", fields: [receiverId], references: [id], onDelete: Cascade)
+  status      String   @default("pending") // pending, accepted, rejected
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  @@unique([senderId, receiverId])
+}
+
+model Chat {
+  id          String    @id @default(auto()) @map("_id") @db.ObjectId
+  title       String
+  description String?   // Optional chat description
+  isPrivate   Boolean   @default(false) // True for private channels
+  isGroup     Boolean   @default(false) // True for group chats
+  creatorId   String?   @db.ObjectId
+  creator     User?     @relation("ChatOwner", fields: [creatorId], references: [id], onDelete: Cascade)
+  members     Json      // Array of member objects with userId and role
+  messages    Message[]
+  avatar      String?   // URL to chat avatar
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([creatorId])
+}
+
+model Message {
+  id          String    @id @default(auto()) @map("_id") @db.ObjectId
+  content     String?   // Nullable for media messages
+  messageType String    @default("text") // text, image, audio, video
+  mediaUrl    String?   // URL to media file
+  mimeType    String?   // MIME type for media
+  isUser      Boolean   @default(true)
+  isAuto      Boolean   @default(false) // For auto-generated messages
+  chatId      String    @db.ObjectId
+  chat        Chat      @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  userId      String    @db.ObjectId
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  isDeleted   Boolean   @default(false)
+  deletedAt   DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([chatId])
+  @@index([userId])
+}
+
+// ChatMember type for TypeScript
+type ChatMember {
+  userId    String
+  role      String
+  joinedAt  DateTime
+}
